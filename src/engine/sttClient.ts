@@ -54,6 +54,36 @@ export async function transcribeAudioChunk(
     return { text: '', latencyMs: 0, provider: settings.provider, skippedSilence: true };
   }
 
+  // ---- Local Offline Whisper (100% FREE, zero API calls) ----
+  if (settings.useLocalWhisper) {
+    const base = (settings.localWhisperUrl || 'http://localhost:8765').replace(/\/+$/, '');
+    const form = new FormData();
+    const ext = blob.type.includes('mp4')
+      ? 'm4a'
+      : blob.type.includes('mpeg') || blob.type.includes('mp3')
+        ? 'mp3'
+        : blob.type.includes('wav')
+          ? 'wav'
+          : 'webm';
+    form.append('file', blob, `chunk.${ext}`);
+
+    const res = await fetch(`${base}/v1/audio/transcriptions`, {
+      method: 'POST',
+      body: form,
+      signal,
+    });
+    if (!res.ok) {
+      throw new Error(`Local Whisper HTTP ${res.status} — make sure scripts/local_whisper_server.py is running.`);
+    }
+    const data = (await res.json()) as { text?: string };
+    const text = (data.text || '').trim();
+    return {
+      text: isLikelyHallucination(text) ? '' : text,
+      latencyMs: Math.round(performance.now() - start),
+      provider: 'local-whisper-free',
+    };
+  }
+
   // ---- Groq or OpenAI Whisper endpoint ----
   if (settings.provider === 'groq' || settings.provider === 'openai') {
     if (!settings.apiKey.trim()) {

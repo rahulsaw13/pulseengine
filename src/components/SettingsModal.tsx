@@ -222,6 +222,35 @@ export function SettingsModal() {
             </label>
           </div>
 
+          {/* Local Offline Whisper (100% Free STT) */}
+          <div className="p-3 rounded-xl border border-emerald-500/25 bg-emerald-500/5 space-y-2">
+            <label className="flex items-center gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.useLocalWhisper}
+                onChange={(e) => updateSettings({ useLocalWhisper: e.target.checked })}
+                className="accent-emerald-500"
+              />
+              <div>
+                <div className="text-xs font-semibold text-emerald-300">
+                  Use Local Offline Whisper (100% FREE STT)
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  Transcribes locally via <code>scripts/local_whisper_server.py</code> (zero API calls)
+                </div>
+              </div>
+            </label>
+            {settings.useLocalWhisper && (
+              <input
+                type="text"
+                value={settings.localWhisperUrl}
+                onChange={(e) => updateSettings({ localWhisperUrl: e.target.value })}
+                placeholder="http://localhost:8765"
+                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-emerald-500/30 text-xs text-slate-200 focus:outline-none focus:border-emerald-400"
+              />
+            )}
+          </div>
+
           <div className="flex items-start gap-2 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-200">
             <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
             <span>

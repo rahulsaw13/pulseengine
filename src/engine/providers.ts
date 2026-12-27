@@ -113,6 +113,8 @@ export interface ApiSettings {
   maxTokens: number;
   autoNotes: boolean;
   wakeWordMode: boolean;
+  useLocalWhisper: boolean;
+  localWhisperUrl: string;
 }
 
 export const DEFAULT_SETTINGS: ApiSettings = {
@@ -127,4 +129,6 @@ export const DEFAULT_SETTINGS: ApiSettings = {
   maxTokens: 4096,
   autoNotes: false,
   wakeWordMode: true,
+  useLocalWhisper: false,
+  localWhisperUrl: 'http://localhost:8765',
 };
