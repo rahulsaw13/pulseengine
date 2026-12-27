@@ -100,14 +100,17 @@ export async function analyzeRecordingFile(
       }
     }
 
-    // 2. Transcribe file directly if it's small enough (<= 18MB), otherwise slice into fast chunks
+    // 2. Transcribe file directly when using Local Offline Whisper (no cloud size cap!)
+    //    or when the file is <= 12MB for cloud STT APIs.
     const CHUNK_MB = 12 * 1024 * 1024;
-    if (file.size <= CHUNK_MB) {
+    if (settings.useLocalWhisper || file.size <= CHUNK_MB) {
       callbacks.onProgress({
         stage: 'transcribing',
         current: 1,
         total: 1,
-        message: 'Transcribing recording…',
+        message: settings.useLocalWhisper
+          ? 'Transcribing locally with Whisper (free, may take 1–2 min for long videos)…'
+          : 'Transcribing recording…',
       });
       const res = await transcribeAudioChunk(file, settings, callbacks.signal, {
         fullRecording: true,
@@ -122,7 +125,7 @@ export async function analyzeRecordingFile(
         current: 0,
         total: 1,
         message:
-          'File is larger than 12MB. For ultra-fast full transcription, extract compact audio (ffmpeg -vn -ac 1 -ar 16000 -b:a 24k out.mp3) and drop that MP3 here.',
+          'File is larger than 12MB. Turn ON "Use Local Offline Whisper (100% FREE STT)" in Settings to transcribe large MP4s directly, or upload the extracted MP3.',
       });
     }
 
