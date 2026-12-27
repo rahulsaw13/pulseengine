@@ -39,6 +39,7 @@ export async function streamChatCompletion(
   signal: AbortSignal,
   callbacks: StreamCallbacks,
   route?: { model: string; tier: ModelTier; reason: string; allowedTypes?: BlockType[] },
+  imageDataUrls?: string[],
 ): Promise<void> {
   const startTime = performance.now();
   let ttftMs: number | null = null;
@@ -92,6 +93,24 @@ export async function streamChatCompletion(
     .filter(Boolean)
     .join('\n\n');
 
+  const supportsVision = settings.provider !== 'groq';
+  const usableImages = supportsVision && imageDataUrls ? imageDataUrls.slice(-3) : [];
+  const finalUserText =
+    usableImages.length > 0
+      ? `${userContent}\n\nATTACHED PRESENTATION FRAMES (${usableImages.length}): Use any slides, diagrams, code, tables, or numbers visible in these frames alongside the meeting transcript.`
+      : userContent;
+
+  const userMessageContent =
+    usableImages.length > 0
+      ? [
+          { type: 'text', text: finalUserText },
+          ...usableImages.map((url) => ({
+            type: 'image_url',
+            image_url: { url },
+          })),
+        ]
+      : finalUserText;
+
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -104,7 +123,7 @@ export async function streamChatCompletion(
         stream: true,
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: userContent },
+          { role: 'user', content: userMessageContent },
         ],
       }),
     });

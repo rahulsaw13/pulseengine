@@ -22,12 +22,14 @@ export function InputPanel() {
   const simTimerRef = useRef<number | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
   const transcript = useMeetingStore((s) => s.transcript);
+  const frames = useMeetingStore((s) => s.frames);
   const metrics = useMeetingStore((s) => s.metrics);
   const autoNotes = useMeetingStore((s) => s.settings.autoNotes);
   const wakeWordMode = useMeetingStore((s) => s.settings.wakeWordMode);
   const updateSettings = useMeetingStore((s) => s.updateSettings);
   const submitPrompt = useMeetingStore((s) => s.submitPrompt);
   const addTranscript = useMeetingStore((s) => s.addTranscript);
+  const addFrame = useMeetingStore((s) => s.addFrame);
 
   const isBusy = metrics.status === 'streaming' || metrics.status === 'connecting';
 
@@ -54,6 +56,7 @@ export function InputPanel() {
           addTranscript(text, 'mic');
         }
       },
+      onKeyframe: (dataUrl) => addFrame(dataUrl),
       onError: (msg) => addTranscript(`Audio error: ${msg}`, 'system'),
     },
   );
@@ -281,6 +284,22 @@ export function InputPanel() {
         </div>
         {wakeStatus && (
           <div className="text-[10px] text-emerald-300 truncate">{wakeStatus}</div>
+        )}
+        {frames.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pt-0.5">
+            <span className="text-[9px] uppercase tracking-wider text-indigo-300 shrink-0">
+              Slides ({frames.length})
+            </span>
+            {frames.map((f) => (
+              <img
+                key={f.id}
+                src={f.dataUrl}
+                alt={`Captured slide at ${f.timestamp}`}
+                title={`Slide captured at ${f.timestamp}`}
+                className="h-7 w-12 object-cover rounded border border-slate-700 shrink-0"
+              />
+            ))}
+          </div>
         )}
       </div>
 

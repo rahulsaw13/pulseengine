@@ -35,6 +35,7 @@ function measurePeak(analyser: AnalyserNode | null, buf: Float32Array<ArrayBuffe
 
 export interface CallAudioCallbacks {
   onTranscript: (text: string, latencyMs: number, provider: string) => void;
+  onKeyframe?: (dataUrl: string) => void;
   onError: (message: string) => void;
 }
 
@@ -52,6 +53,7 @@ export function useCallAudio(getSettings: () => ApiSettings, callbacks: CallAudi
   const [sysLevel, setSysLevel] = useState(0);
   const [micLevel, setMicLevel] = useState(0);
   const [hasSysAudio, setHasSysAudio] = useState(false);
+  const [frameCount, setFrameCount] = useState(0);
   const [lastSttMs, setLastSttMs] = useState<number | null>(null);
   const [sttStatus, setSttStatus] = useState<'idle' | 'listening' | 'transcribing' | 'silence'>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +71,9 @@ export function useCallAudio(getSettings: () => ApiSettings, callbacks: CallAudi
   const micAnalyserRef = useRef<AnalyserNode | null>(null);
   const meterTimerRef = useRef<number | null>(null);
   const chunkTimerRef = useRef<number | null>(null);
+  const frameTimerRef = useRef<number | null>(null);
+  const hiddenVideoRef = useRef<HTMLVideoElement | null>(null);
+  const prevThumbRef = useRef<Uint8ClampedArray | null>(null);
   const chunkPeakRef = useRef<number>(0);
   const activeChunkRecorderRef = useRef<MediaRecorder | null>(null);
   const videoRecorderRef = useRef<MediaRecorder | null>(null);
@@ -85,6 +90,15 @@ export function useCallAudio(getSettings: () => ApiSettings, callbacks: CallAudi
       window.clearTimeout(chunkTimerRef.current);
       chunkTimerRef.current = null;
     }
+    if (frameTimerRef.current !== null) {
+      window.clearInterval(frameTimerRef.current);
+      frameTimerRef.current = null;
+    }
+    if (hiddenVideoRef.current) {
+      hiddenVideoRef.current.srcObject = null;
+      hiddenVideoRef.current = null;
+    }
+    prevThumbRef.current = null;
     abortRef.current?.abort();
     abortRef.current = null;
 
@@ -122,6 +136,7 @@ export function useCallAudio(getSettings: () => ApiSettings, callbacks: CallAudi
     setSysLevel(0);
     setMicLevel(0);
     setHasSysAudio(false);
+    setFrameCount(0);
     setSttStatus('idle');
   }, []);
 
@@ -354,6 +369,58 @@ export function useCallAudio(getSettings: () => ApiSettings, callbacks: CallAudi
 
         displayStream.getVideoTracks()[0]?.addEventListener('ended', cleanup);
 
+        // Smart slide/frame detector: compares a tiny 64x36 thumbnail every 3.5s
+        // and emits ONE compressed JPEG (~1024px) only when the screen changes.
+        if (cbRef.current.onKeyframe && displayStream.getVideoTracks().length > 0) {
+          const video = document.createElement('video');
+          video.muted = true;
+          video.playsInline = true;
+          video.srcObject = displayStream;
+          hiddenVideoRef.current = video;
+          void video.play().catch(() => {});
+
+          const thumbCanvas = document.createElement('canvas');
+          thumbCanvas.width = 64;
+          thumbCanvas.height = 36;
+          const thumbCtx = thumbCanvas.getContext('2d', { willReadFrequently: true });
+
+          const fullCanvas = document.createElement('canvas');
+          const fullCtx = fullCanvas.getContext('2d');
+
+          const checkFrame = () => {
+            if (!capturingRef.current || !video.videoWidth || !video.videoHeight || !thumbCtx || !fullCtx) return;
+            thumbCtx.drawImage(video, 0, 0, 64, 36);
+            const cur = thumbCtx.getImageData(0, 0, 64, 36).data;
+            let changed = prevThumbRef.current === null;
+            if (!changed && prevThumbRef.current) {
+              const prev = prevThumbRef.current;
+              let diffSum = 0;
+              const pixels = 64 * 36;
+              for (let i = 0; i < cur.length; i += 4) {
+                diffSum +=
+                  Math.abs(cur[i] - prev[i]) +
+                  Math.abs(cur[i + 1] - prev[i + 1]) +
+                  Math.abs(cur[i + 2] - prev[i + 2]);
+              }
+              const avgDiff = diffSum / (pixels * 3);
+              if (avgDiff > 12) changed = true;
+            }
+            if (!changed) return;
+
+            prevThumbRef.current = new Uint8ClampedArray(cur);
+            const scale = Math.min(1, 1024 / video.videoWidth);
+            fullCanvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+            fullCanvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+            fullCtx.drawImage(video, 0, 0, fullCanvas.width, fullCanvas.height);
+            const dataUrl = fullCanvas.toDataURL('image/jpeg', 0.7);
+            setFrameCount((n) => n + 1);
+            cbRef.current.onKeyframe?.(dataUrl);
+          };
+
+          window.setTimeout(checkFrame, 1200);
+          frameTimerRef.current = window.setInterval(checkFrame, 3500);
+        }
+
         // Start fast 3.5s chunked transcription loop
         startChunkLoop(dest.stream);
       } catch (err) {
@@ -375,6 +442,7 @@ export function useCallAudio(getSettings: () => ApiSettings, callbacks: CallAudi
     sysLevel,
     micLevel,
     hasSysAudio,
+    frameCount,
     lastSttMs,
     sttStatus,
     error,

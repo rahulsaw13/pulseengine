@@ -28,6 +28,12 @@ function loadSettings(): ApiSettings {
   }
 }
 
+export interface SlideFrame {
+  id: string;
+  dataUrl: string;
+  timestamp: string;
+}
+
 export interface TranscriptEntry {
   id: string;
   source: 'user' | 'mic' | 'system';
@@ -59,6 +65,7 @@ interface MeetingState {
   activeFilter: 'all' | BlockType;
   blocks: Record<string, ArtifactBlock>;
   transcript: TranscriptEntry[];
+  frames: SlideFrame[];
   metrics: StreamMetrics;
   rawStream: string;
 
@@ -66,6 +73,7 @@ interface MeetingState {
   updateSettings: (patch: Partial<ApiSettings>) => void;
   setActiveFilter: (filter: 'all' | BlockType) => void;
   addTranscript: (text: string, source: TranscriptEntry['source']) => void;
+  addFrame: (dataUrl: string) => void;
   clearWorkspace: () => void;
   removeBlock: (id: string) => void;
   abortStream: () => void;
@@ -166,6 +174,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => {
     activeFilter: 'all',
     blocks: {},
     transcript: [],
+    frames: [],
     metrics: INITIAL_METRICS,
     rawStream: '',
 
@@ -192,9 +201,18 @@ export const useMeetingStore = create<MeetingState>((set, get) => {
         ],
       })),
 
+    addFrame: (dataUrl) =>
+      set((state) => ({
+        // Keep only the last 4 distinct slide frames for fast vision context
+        frames: [
+          ...state.frames.slice(-3),
+          { id: `${Date.now()}`, dataUrl, timestamp: formatNow() },
+        ],
+      })),
+
     clearWorkspace: () => {
       if (activeController) activeController.abort();
-      set({ blocks: {}, transcript: [], rawStream: '', metrics: INITIAL_METRICS });
+      set({ blocks: {}, transcript: [], frames: [], rawStream: '', metrics: INITIAL_METRICS });
     },
 
     removeBlock: (id) =>
@@ -259,6 +277,7 @@ export const useMeetingStore = create<MeetingState>((set, get) => {
           },
         },
         route,
+        get().frames.map((f) => f.dataUrl),
       );
     },
 
