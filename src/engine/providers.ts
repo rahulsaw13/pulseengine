@@ -124,7 +124,7 @@ export const DEFAULT_SETTINGS: ApiSettings = {
   smartModel: PROVIDER_PRESETS.groq.defaultSmartModel,
   routingMode: 'auto',
   temperature: 0.3,
-  maxTokens: 2048,
+  maxTokens: 4096,
   autoNotes: false,
   wakeWordMode: true,
 };

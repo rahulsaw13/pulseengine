@@ -46,6 +46,7 @@ export async function transcribeAudioChunk(
   blob: Blob,
   settings: ApiSettings,
   signal?: AbortSignal,
+  options?: { fullRecording?: boolean },
 ): Promise<SttResult> {
   const start = performance.now();
 
@@ -61,7 +62,7 @@ export async function transcribeAudioChunk(
     const base = settings.baseUrl.replace(/\/+$/, '');
     const url = `${base}/audio/transcriptions`;
     const form = new FormData();
-    const ext = blob.type.includes('mp4') ? 'm4a' : 'webm';
+    const ext = blob.type.includes('mp4') ? 'm4a' : blob.type.includes('mpeg') || blob.type.includes('mp3') ? 'mp3' : blob.type.includes('wav') ? 'wav' : 'webm';
     form.append('file', blob, `chunk.${ext}`);
     form.append('model', settings.provider === 'groq' ? 'whisper-large-v3-turbo' : 'gpt-4o-mini-transcribe');
     form.append('response_format', 'json');
@@ -103,9 +104,10 @@ export async function transcribeAudioChunk(
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
       settings.apiKey.trim(),
     )}`;
-    const mimeType = (blob.type || 'audio/webm').split(';')[0];
+    const mimeType = (blob.type || 'audio/webm').split(';')[0] === 'audio/mpeg' ? 'audio/mp3' : (blob.type || 'audio/webm').split(';')[0];
     const base64 = await blobToBase64(blob);
 
+    const isFull = options?.fullRecording === true;
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -115,7 +117,9 @@ export async function transcribeAudioChunk(
           {
             parts: [
               {
-                text: 'Transcribe ONLY the spoken words verbatim in plain text. If there is only silence, background noise, or no clear speech, output an empty string. Do not add timestamps, labels, or commentary.',
+                text: isFull
+                  ? 'Transcribe the ENTIRE audio recording verbatim from beginning to end in plain text. Include speaker turns if clear (e.g. "Speaker 1:", "Speaker 2:"). Do NOT summarize, skip sections, or stop early.'
+                  : 'Transcribe ONLY the spoken words verbatim in plain text. If there is only silence, background noise, or no clear speech, output an empty string. Do not add timestamps, labels, or commentary.',
               },
               {
                 inlineData: {
@@ -128,7 +132,7 @@ export async function transcribeAudioChunk(
         ],
         generationConfig: {
           temperature: 0,
-          maxOutputTokens: 256,
+          maxOutputTokens: isFull ? 8192 : 256,
         },
       }),
     });

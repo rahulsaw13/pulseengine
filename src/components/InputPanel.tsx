@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Send, Sparkles, Radio, PlayCircle, StopCircle, Headphones, Square } from 'lucide-react';
+import { Mic, MicOff, Send, Sparkles, Radio, PlayCircle, StopCircle, Headphones, Square, Upload } from 'lucide-react';
 import { useMeetingStore } from '../store/useMeetingStore';
 import { useSpeechInput } from '../hooks/useSpeechInput';
 import { useCallAudio } from '../hooks/useCallAudio';
 import { extractWakeCommand } from '../engine/router';
 import { SAMPLE_LIVE_MEETING } from '../engine/meetingSimulator';
+import { analyzeRecordingFile } from '../engine/recordingAnalyzer';
 
 const QUICK_PROMPTS = [
   { label: 'Meeting Notes', text: 'Take structured meeting notes with decisions and action items for: ' },
@@ -19,6 +20,9 @@ export function InputPanel() {
   const [simPlaying, setSimPlaying] = useState(false);
   const [simStep, setSimStep] = useState(0);
   const [recordMp4, setRecordMp4] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [analyzeMsg, setAnalyzeMsg] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const simTimerRef = useRef<number | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
   const transcript = useMeetingStore((s) => s.transcript);
@@ -133,6 +137,32 @@ export function InputPanel() {
       setInput((prev) => (prev ? `${prev} ${finalText}` : finalText));
     }
   });
+
+  const handleFileUpload = async (file: File) => {
+    setAnalyzing(true);
+    setAnalyzeMsg(`Loading ${file.name}…`);
+    const controller = new AbortController();
+    try {
+      const result = await analyzeRecordingFile(file, useMeetingStore.getState().settings, {
+        signal: controller.signal,
+        onProgress: (p) => setAnalyzeMsg(p.message),
+        onTranscript: (text) => addTranscript(text, 'mic'),
+        onKeyframe: (dataUrl) => addFrame(dataUrl),
+      });
+      if (result.transcriptCount > 0 || result.frameCount > 0) {
+        addTranscript(
+          `Loaded recording "${file.name}" (${result.transcriptCount} transcript chunk(s), ${result.frameCount} slide(s)).`,
+          'system',
+        );
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to analyze recording';
+      setAnalyzeMsg(msg);
+      addTranscript(`Recording error: ${msg}`, 'system');
+    } finally {
+      setAnalyzing(false);
+    }
+  };
 
   const handleSend = () => {
     const text = input.trim();
@@ -277,11 +307,36 @@ export function InputPanel() {
             ) : (
               <>
                 <PlayCircle className="w-3 h-3" />
-                Simulate Meeting
+                Simulate
               </>
             )}
           </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="video/*,audio/*"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleFileUpload(f);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            disabled={analyzing}
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 disabled:opacity-50 transition"
+            title="Upload a meeting recording (.mp4/.webm/.mp3/.wav) to extract slides and transcribe"
+          >
+            <Upload className="w-3 h-3" />
+            {analyzing ? 'Reading…' : 'Upload File'}
+          </button>
         </div>
+        {analyzeMsg && (
+          <div className="text-[10px] text-indigo-200 truncate">{analyzeMsg}</div>
+        )}
         {wakeStatus && (
           <div className="text-[10px] text-emerald-300 truncate">{wakeStatus}</div>
         )}

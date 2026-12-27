@@ -109,9 +109,18 @@ export const useMeetingStore = create<MeetingState>((set, get) => {
       snapshotBudget -= snippet.length;
     }
 
-    const recentTranscript = transcript
-      .slice(-10)
-      .map((t) => `[${t.timestamp} ${t.source}] ${t.text}`);
+    // Keep recent meeting context fast for live calls, while preserving longer
+    // uploaded transcripts (up to 18k chars) so full meeting summaries stay complete.
+    const recentEntries = transcript.slice(-20);
+    let transcriptBudget = 18000;
+    const recentTranscript: string[] = [];
+    for (let i = recentEntries.length - 1; i >= 0; i--) {
+      const t = recentEntries[i];
+      const line = `[${t.timestamp} ${t.source}] ${t.text}`;
+      if (line.length > transcriptBudget && recentTranscript.length > 0) break;
+      recentTranscript.unshift(line);
+      transcriptBudget -= line.length;
+    }
 
     const parts: string[] = [];
     if (blockSummaries.length > 0) {
