@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, Send, Sparkles, Radio, PlayCircle, StopCircle } from 'lucide-react';
+import { Mic, MicOff, Send, Sparkles, Radio, PlayCircle, StopCircle, Headphones, Square } from 'lucide-react';
 import { useMeetingStore } from '../store/useMeetingStore';
 import { useSpeechInput } from '../hooks/useSpeechInput';
+import { useCallAudio } from '../hooks/useCallAudio';
 import { extractWakeCommand } from '../engine/router';
 import { SAMPLE_LIVE_MEETING } from '../engine/meetingSimulator';
 
@@ -17,6 +18,7 @@ export function InputPanel() {
   const [wakeStatus, setWakeStatus] = useState<string | null>(null);
   const [simPlaying, setSimPlaying] = useState(false);
   const [simStep, setSimStep] = useState(0);
+  const [recordMp4, setRecordMp4] = useState(false);
   const simTimerRef = useRef<number | null>(null);
   const feedEndRef = useRef<HTMLDivElement | null>(null);
   const transcript = useMeetingStore((s) => s.transcript);
@@ -28,6 +30,33 @@ export function InputPanel() {
   const addTranscript = useMeetingStore((s) => s.addTranscript);
 
   const isBusy = metrics.status === 'streaming' || metrics.status === 'connecting';
+
+  const callAudio = useCallAudio(
+    () => useMeetingStore.getState().settings,
+    {
+      onTranscript: (text) => {
+        const s = useMeetingStore.getState().settings;
+        if (s.wakeWordMode) {
+          const command = extractWakeCommand(text);
+          if (command) {
+            setWakeStatus(`Triggered: "${command}"`);
+            window.setTimeout(() => setWakeStatus(null), 2500);
+            addTranscript(text, 'mic');
+            void submitPrompt(command, 'mic');
+          } else {
+            addTranscript(text, 'mic');
+          }
+          return;
+        }
+        if (s.autoNotes) {
+          void submitPrompt(text, 'mic');
+        } else {
+          addTranscript(text, 'mic');
+        }
+      },
+      onError: (msg) => addTranscript(`Audio error: ${msg}`, 'system'),
+    },
+  );
 
   useEffect(() => {
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -115,21 +144,102 @@ export function InputPanel() {
       <div className="px-4 py-3 border-b border-slate-800 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Meeting Feed & Commands
+            Meeting Feed
           </span>
-          <button
-            onClick={speech.toggle}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${
-              speech.listening
-                ? 'border-rose-500/60 bg-rose-500/20 text-rose-200 animate-pulse'
-                : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
-            }`}
-            title={speech.supported ? 'Toggle live microphone' : 'Speech API unavailable'}
-          >
-            {speech.listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-            {speech.listening ? 'Listening…' : 'Live Mic'}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => {
+                if (callAudio.capturing) {
+                  callAudio.stop();
+                } else {
+                  if (speech.listening) speech.stop();
+                  void callAudio.start({ includeMic: true, recordMp4 });
+                }
+              }}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${
+                callAudio.capturing
+                  ? 'border-rose-500/60 bg-rose-500/20 text-rose-200 animate-pulse'
+                  : 'border-indigo-500/40 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25'
+              }`}
+              title="Capture Meet/Zoom/Teams/YouTube call audio + your Mic (with 3.5s fast STT)"
+            >
+              {callAudio.capturing ? (
+                <>
+                  <Square className="w-3 h-3 fill-current" />
+                  Stop Call
+                </>
+              ) : (
+                <>
+                  <Headphones className="w-3.5 h-3.5" />
+                  Call Audio
+                </>
+              )}
+            </button>
+            <button
+              onClick={() => {
+                if (callAudio.capturing) callAudio.stop();
+                speech.toggle();
+              }}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border transition ${
+                speech.listening
+                  ? 'border-rose-500/60 bg-rose-500/20 text-rose-200 animate-pulse'
+                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+              title={speech.supported ? 'Toggle live microphone' : 'Speech API unavailable'}
+            >
+              {speech.listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+              {speech.listening ? 'Mic ON' : 'Mic'}
+            </button>
+          </div>
         </div>
+
+        {/* Live Call Audio Meters (Meet Recorder style) */}
+        {callAudio.capturing ? (
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-[10px]">
+            <div className="flex items-center gap-2.5">
+              <span className="flex items-center gap-1 text-slate-400">
+                Call
+                <span className="w-10 h-1.5 rounded-full bg-slate-800 overflow-hidden inline-block">
+                  <span
+                    className="block h-full bg-emerald-400 transition-all duration-100"
+                    style={{ width: `${callAudio.sysLevel}%` }}
+                  />
+                </span>
+              </span>
+              <span className="flex items-center gap-1 text-slate-400">
+                Mic
+                <span className="w-10 h-1.5 rounded-full bg-slate-800 overflow-hidden inline-block">
+                  <span
+                    className="block h-full bg-sky-400 transition-all duration-100"
+                    style={{ width: `${callAudio.micLevel}%` }}
+                  />
+                </span>
+              </span>
+            </div>
+            <span className="text-slate-400">
+              {callAudio.sttStatus === 'transcribing'
+                ? 'STT…'
+                : callAudio.sttStatus === 'silence'
+                  ? 'quiet (skipped)'
+                  : callAudio.lastSttMs !== null
+                    ? `STT ${callAudio.lastSttMs}ms`
+                    : 'listening'}
+              {callAudio.recordingVideo ? ' · ● MP4' : ''}
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between text-[10px] text-slate-500">
+            <label className="inline-flex items-center gap-1.5 cursor-pointer hover:text-slate-300">
+              <input
+                type="checkbox"
+                checked={recordMp4}
+                onChange={(e) => setRecordMp4(e.target.checked)}
+                className="accent-indigo-500"
+              />
+              Also save MP4 video when capturing Call Audio
+            </label>
+          </div>
+        )}
 
         <div className="flex items-center justify-between gap-2 text-[10px]">
           <button
