@@ -94,7 +94,7 @@ export async function streamChatCompletion(
     .join('\n\n');
 
   const supportsVision = settings.provider !== 'groq';
-  const usableImages = supportsVision && imageDataUrls ? imageDataUrls.slice(-3) : [];
+  const usableImages = supportsVision && imageDataUrls ? imageDataUrls.slice(-8) : [];
   const finalUserText =
     usableImages.length > 0
       ? `${userContent}\n\nATTACHED PRESENTATION FRAMES (${usableImages.length}): Use any slides, diagrams, code, tables, or numbers visible in these frames alongside the meeting transcript.`

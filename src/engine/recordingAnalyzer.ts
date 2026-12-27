@@ -50,7 +50,7 @@ export async function analyzeRecordingFile(
 
       const duration = video.duration || 0;
       if (duration > 0 && video.videoWidth > 0) {
-        const samples = Math.min(8, Math.max(2, Math.floor(duration / 90)));
+        const samples = Math.min(14, Math.max(4, Math.floor(duration / 60)));
         const thumbCanvas = document.createElement('canvas');
         thumbCanvas.width = 64;
         thumbCanvas.height = 36;
@@ -79,9 +79,9 @@ export async function analyzeRecordingFile(
                 Math.abs(cur[k + 1] - prevThumb[k + 1]) +
                 Math.abs(cur[k + 2] - prevThumb[k + 2]);
             }
-            if (diff / (64 * 36 * 3) > 12) changed = true;
+            if (diff / (64 * 36 * 3) > 5) changed = true;
           }
-          if (changed && frameCount < 4) {
+          if (changed && frameCount < 10) {
             prevThumb = new Uint8ClampedArray(cur);
             const scale = Math.min(1, 1024 / video.videoWidth);
             fullCanvas.width = Math.max(1, Math.round(video.videoWidth * scale));

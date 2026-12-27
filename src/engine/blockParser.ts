@@ -24,9 +24,14 @@ function parseAttrs(attrString: string): Record<string, string> {
   return attrs;
 }
 
+function stripStrayTailTags(raw: string): string {
+  // Some lightweight models occasionally emit </data>, </block>, or </notes> instead of <<<END>>>
+  return raw.replace(/\s*<\/(?:data|block|notes|chart|diagram|design|output)>\s*$/i, '').trimEnd();
+}
+
 function stripCodeFences(raw: string, type: BlockType): string {
-  if (type === 'notes') return raw;
-  const trimmed = raw.trim();
+  if (type === 'notes') return stripStrayTailTags(raw);
+  const trimmed = stripStrayTailTags(raw).trim();
   const match = trimmed.match(/^```[\w-]*\s*\n([\s\S]*?)```$/);
   if (match) return match[1].trim();
   // Handle unclosed fence while streaming

@@ -212,9 +212,9 @@ export const useMeetingStore = create<MeetingState>((set, get) => {
 
     addFrame: (dataUrl) =>
       set((state) => ({
-        // Keep only the last 4 distinct slide frames for fast vision context
+        // Keep up to the last 10 distinct slide/screen frames for walkthrough vision context
         frames: [
-          ...state.frames.slice(-3),
+          ...state.frames.slice(-9),
           { id: `${Date.now()}`, dataUrl, timestamp: formatNow() },
         ],
       })),

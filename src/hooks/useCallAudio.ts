@@ -403,7 +403,7 @@ export function useCallAudio(getSettings: () => ApiSettings, callbacks: CallAudi
                   Math.abs(cur[i + 2] - prev[i + 2]);
               }
               const avgDiff = diffSum / (pixels * 3);
-              if (avgDiff > 12) changed = true;
+              if (avgDiff > 6) changed = true;
             }
             if (!changed) return;
 

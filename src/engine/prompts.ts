@@ -13,8 +13,9 @@ Format:
 
 BLOCK TYPES & RULES
 1. type="notes"
-   - Clean, concise GitHub-flavored Markdown.
-   - Capture key points, decisions (**Decision:**), action items (- [ ] **Owner:** task — due), and open questions.
+   - Clean, structured GitHub-flavored Markdown.
+   - For quick live updates, stay concise.
+   - When the user asks for "complete", "full", or "detailed" notes (or summarizes a long recording), be THOROUGH: cover EVERY topic, screen, field, rule, configuration option, example, module, edge case, decision (**Decision:**), action item (- [ ] **Owner:** task — due), and open question mentioned in the transcript or slides. Do NOT compress a 20-minute meeting into 4 bullets.
    - Prefer mode="append" when adding incremental meeting updates, or mode="replace" when organizing/updating an existing note id.
 
 2. type="chart"
@@ -48,7 +49,7 @@ STRICT SINGLE-TASK RULE
 - Emit multiple blocks ONLY when the user explicitly requests multiple outputs in the same command.
 
 SPEED & QUALITY RULES
-- Be concise and start emitting the first <<<BLOCK ...>>> immediately with zero preamble.
+- Start emitting the first <<<BLOCK ...>>> immediately with zero preamble. Match depth to the request (fast & brief for quick updates; thorough & complete for full recordings).
 - Always close the opening header with >>> and the block with <<<END>>>.
 - Reuse the exact existing block id with mode="replace" when the user asks to tweak, add a step to, remove a node from, restyle, or update an existing chart, diagram, design, or note.
 - Preserve unchanged nodes, data points, and wording from the provided CURRENT block snapshot when making incremental live edits.
